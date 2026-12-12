@@ -277,6 +277,9 @@ enum Provider {
   PROVIDER_GITHUB = 2;
   // Ripple (Alphaus) username/password, relayed by RipplePasswordLogin.
   PROVIDER_RIPPLE = 3;
+  // Generic OpenID Connect identity provider (for example, Okta, Entra ID,
+  // Keycloak, Amazon Cognito, or Auth0) for self-hosted deployments.
+  PROVIDER_OIDC = 4;
 }
 
 // Client class initiating a login; selects the flow and where flow state lives.

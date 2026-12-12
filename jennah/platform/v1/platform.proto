@@ -22,6 +22,16 @@ service PlatformService {
   rpc ListLocations(ListLocationsRequest) returns (ListLocationsResponse) {
     option (google.api.http) = {get: "/v1/locations"};
   }
+
+  // Reports the active storage backend and declared platform capabilities so
+  // SDKs, CLIs, and web consoles adapt cleanly across PostgreSQL and Spanner
+  // deployments without probing for UNIMPLEMENTED errors at runtime.
+  //
+  // Available without authentication: capabilities describe non-sensitive
+  // operator deployment properties identical for every caller.
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse) {
+    option (google.api.http) = {get: "/v1/capabilities"};
+  }
 }
 
 // The kind of placement a location names.
@@ -104,4 +114,25 @@ message ListLocationsRequest {}
 // Response message for the PlatformService.ListLocations rpc.
 message ListLocationsResponse {
   repeated Location locations = 1; // ordered by id
+}
+
+// Request message for the PlatformService.GetCapabilities rpc.
+message GetCapabilitiesRequest {}
+
+// Response message for the PlatformService.GetCapabilities rpc.
+message GetCapabilitiesResponse {
+  // Active storage backend identifier (for example, "postgres" or "spanner").
+  string storage_driver = 1;
+  // True when physical MVCC snapshot reads (MemoryQuery.as_of,
+  // InspectMemory.as_of, and QueryData.staleness) are supported.
+  bool physical_time_travel = 2;
+  // True when the deployment routes tenants across multiple regional databases.
+  bool multi_region_routing = 3;
+  // True when the backing database expires TTL rows natively (for example,
+  // Spanner ROW DELETION POLICY) rather than via Jennah's background sweeper.
+  bool native_row_ttl = 4;
+  // True when full-text lexical search is supported.
+  bool lexical_search = 5;
+  // True when native vector similarity search is supported.
+  bool vector_search = 6;
 }

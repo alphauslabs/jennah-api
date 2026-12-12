@@ -2230,6 +2230,9 @@ enum FormationModelProvider {
   // The Claude API, called with an API key from the enterprise's Anthropic
   // organization.
   FORMATION_MODEL_PROVIDER_ANTHROPIC = 3;
+  // An OpenAI-compatible HTTP chat-completions endpoint (for example,
+  // agentgateway, vLLM, SGLang, Ollama, or OpenAI).
+  FORMATION_MODEL_PROVIDER_OPENAI_COMPATIBLE = 4;
 }
 
 // What the enterprise grants to let the platform call its Bedrock model.
@@ -2264,7 +2267,9 @@ message VertexFormationModelSetup {
 // A Bedrock formation model.
 message BedrockFormationModel {
   // The IAM role in the enterprise's account that trusts `principal_arn` with
-  // the enterprise's external ID and may invoke the model.
+  // the enterprise's external ID and may invoke the model. Optional on
+  // self-hosted AWS VPC deployments: when empty, the server uses its ambient
+  // AWS IAM role (IRSA, EKS Pod Identity, or EC2 instance profile).
   string role_arn = 1;
   // The AWS region calls are sent to. With a `global.` inference profile,
   // inference may run outside this region.
@@ -2302,6 +2307,22 @@ message AnthropicFormationModel {
   string api_key_hint = 4;
 }
 
+// An OpenAI-compatible formation model endpoint (for example, agentgateway,
+// vLLM, SGLang, Ollama, or OpenAI).
+message OpenAICompatibleFormationModel {
+  // Base URL of the OpenAI-compatible API (for example,
+  // "http://agentgateway:3000/v1" or "https://api.openai.com/v1").
+  string base_url = 1;
+  // Model identifier passed to chat completions.
+  string model = 2;
+  // Input only: optional bearer API key for the endpoint. Never returned on
+  // reads. When updating an existing OpenAI-compatible model, an empty key
+  // keeps any key already set.
+  string api_key = 3;
+  // Output only: the last four characters of the stored API key, if set.
+  string api_key_hint = 4;
+}
+
 // An enterprise's own formation model.
 message FormationModel {
   FormationModelProvider provider = 1;
@@ -2311,6 +2332,8 @@ message FormationModel {
   VertexFormationModel vertex = 3;
   // Set when `provider` is ANTHROPIC.
   AnthropicFormationModel anthropic = 8;
+  // Set when `provider` is OPENAI_COMPATIBLE.
+  OpenAICompatibleFormationModel openai_compatible = 9;
   // How much the model reasons before answering: `low`, `medium` or `high`, or
   // empty for the provider's default. Every formation makes two model calls, and
   // reasoning is billed by the provider as output.
