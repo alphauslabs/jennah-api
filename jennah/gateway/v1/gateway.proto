@@ -1,0 +1,366 @@
+syntax = "proto3";
+
+package jennahapi.gateway.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/alphauslabs/jennah-api/gateway";
+
+// GatewayService manages enterprise LLM and MCP governance policies, token and
+// USD budgets, and audit/usage telemetry for deployments running agentgateway
+// behind Jennah's Envoy v3 ext_authz and OTLP ingestion endpoints.
+service GatewayService {
+  // Returns the deployment's gateway status and operator-level defaults (such
+  // as whether gateway governance and OTLP ingestion are enabled, the default
+  // policy effect, global RPM ceiling, and read-only operator guardrails).
+  // Authenticated, gated on `gateway.policies:read`.
+  rpc GetGatewayStatus(GetGatewayStatusRequest) returns (GetGatewayStatusResponse) {
+    option (google.api.http) = {get: "/v1/gateway/status"};
+  }
+
+  // Lists the enterprise's ordered gateway policies alongside any read-only
+  // operator-enforced static guardrails. Authenticated, gated on
+  // `gateway.policies:read`.
+  rpc ListGatewayPolicies(ListGatewayPoliciesRequest) returns (ListGatewayPoliciesResponse) {
+    option (google.api.http) = {get: "/v1/gateway/policies"};
+  }
+
+  // Creates or replaces one enterprise gateway policy by policy_id.
+  // Authenticated, gated on `gateway.policies:manage` (management-class;
+  // refused unconditionally for API-key callers).
+  rpc UpsertGatewayPolicy(UpsertGatewayPolicyRequest) returns (UpsertGatewayPolicyResponse) {
+    option (google.api.http) = {
+      put: "/v1/gateway/policies/{policy_id}"
+      body: "*"
+    };
+  }
+
+  // Deletes one enterprise gateway policy by policy_id. Authenticated, gated on
+  // `gateway.policies:manage` (management-class; refused unconditionally for
+  // API-key callers).
+  rpc DeleteGatewayPolicy(DeleteGatewayPolicyRequest) returns (DeleteGatewayPolicyResponse) {
+    option (google.api.http) = {delete: "/v1/gateway/policies/{policy_id}"};
+  }
+
+  // Lists the enterprise's token and USD budgets with each budget's current
+  // UTC window consumption. Authenticated, gated on `gateway.budgets:read`.
+  rpc ListGatewayBudgets(ListGatewayBudgetsRequest) returns (ListGatewayBudgetsResponse) {
+    option (google.api.http) = {get: "/v1/gateway/budgets"};
+  }
+
+  // Creates or replaces one enterprise or API-key budget by budget_id.
+  // Authenticated, gated on `gateway.budgets:manage` (management-class;
+  // refused unconditionally for API-key callers).
+  rpc UpsertGatewayBudget(UpsertGatewayBudgetRequest) returns (UpsertGatewayBudgetResponse) {
+    option (google.api.http) = {
+      put: "/v1/gateway/budgets/{budget_id}"
+      body: "*"
+    };
+  }
+
+  // Deletes one gateway budget by budget_id. Authenticated, gated on
+  // `gateway.budgets:manage` (management-class; refused unconditionally for
+  // API-key callers).
+  rpc DeleteGatewayBudget(DeleteGatewayBudgetRequest) returns (DeleteGatewayBudgetResponse) {
+    option (google.api.http) = {delete: "/v1/gateway/budgets/{budget_id}"};
+  }
+
+  // Lists governed gateway audit events newest first with keyset pagination
+  // and optional filtering by outcome, model, MCP tool, API key, and time
+  // range. Authenticated, gated on `gateway.events:read`.
+  rpc ListGatewayEvents(ListGatewayEventsRequest) returns (ListGatewayEventsResponse) {
+    option (google.api.http) = {get: "/v1/gateway/events"};
+  }
+
+  // Returns aggregated gateway request, token, and micro-USD spend totals
+  // across a time window, including breakdowns by model and API key.
+  // Authenticated, gated on `gateway.events:read`.
+  rpc GetGatewayUsage(GetGatewayUsageRequest) returns (GetGatewayUsageResponse) {
+    option (google.api.http) = {get: "/v1/gateway/usage"};
+  }
+}
+
+// The outcome of a gateway policy rule or fallback default effect.
+enum GatewayEffect {
+  GATEWAY_EFFECT_UNSPECIFIED = 0;
+  GATEWAY_EFFECT_ALLOW = 1;
+  GATEWAY_EFFECT_DENY = 2;
+}
+
+// What principal level a gateway budget applies to.
+enum GatewayBudgetScope {
+  GATEWAY_BUDGET_SCOPE_UNSPECIFIED = 0;
+  // Applies across every member and API key in the enterprise.
+  GATEWAY_BUDGET_SCOPE_ENTERPRISE = 1;
+  // Applies to one API key identified by scope_id.
+  GATEWAY_BUDGET_SCOPE_API_KEY = 2;
+}
+
+// Fixed UTC window over which a gateway budget accumulates usage.
+enum GatewayBudgetPeriod {
+  GATEWAY_BUDGET_PERIOD_UNSPECIFIED = 0;
+  GATEWAY_BUDGET_PERIOD_DAILY = 1;
+  GATEWAY_BUDGET_PERIOD_MONTHLY = 2;
+}
+
+// Final disposition of a governed gateway request.
+enum GatewayOutcome {
+  GATEWAY_OUTCOME_UNSPECIFIED = 0;
+  GATEWAY_OUTCOME_ALLOW = 1;
+  GATEWAY_OUTCOME_DENY = 2;
+  GATEWAY_OUTCOME_ERROR = 3;
+}
+
+// Whether USD cost attribution could be computed for an event.
+enum GatewayPricingStatus {
+  GATEWAY_PRICING_STATUS_UNSPECIFIED = 0;
+  // Model matched a pricing entry; usd_micros reflects the computed cost.
+  GATEWAY_PRICING_STATUS_PRICED = 1;
+  // Model reported token usage but matched no pricing entry; usd_micros is 0.
+  GATEWAY_PRICING_STATUS_UNPRICED = 2;
+  // Non-LLM request (such as MCP or denied pre-upstream call); no token price applies.
+  GATEWAY_PRICING_STATUS_NOT_APPLICABLE = 3;
+}
+
+// Request message for GatewayService.GetGatewayStatus.
+message GetGatewayStatusRequest {}
+
+// Response message for GatewayService.GetGatewayStatus.
+message GetGatewayStatusResponse {
+  bool enabled = 1;
+  bool otlp_enabled = 2;
+  GatewayEffect default_effect = 3;
+  int32 max_requests_per_minute = 4;
+  int32 operator_policy_count = 5;
+  int32 event_retention_days = 6;
+  // True when a non-noop redact.Scrubber is active on captureDataset writes.
+  bool body_redaction_active = 7;
+  // Read-only deployment guardrails evaluated ahead of enterprise policies.
+  repeated GatewayPolicy operator_policies = 8;
+}
+
+// One ordered governance rule evaluated by ext_authz. A rule matches a request
+// when every non-empty matcher list matches at least one '*' wildcard pattern.
+message GatewayPolicy {
+  string policy_id = 1;
+  int32 priority = 2;
+  bool enabled = 3;
+  GatewayEffect effect = 4;
+  string description = 5;
+  repeated string roles = 6;
+  repeated string key_ids = 7;
+  repeated string models = 8;
+  repeated string mcp_tools = 9;
+  repeated string paths = 10;
+  bool require_approval = 11;
+  string capture_dataset = 12;
+  // When true alongside capture_dataset, prompt and response text are written
+  // to <capture_dataset>.gateway_traces after passing through redact.Scrubber.
+  // Defaults to false (metadata-only capture).
+  bool capture_bodies = 13;
+  // Read-only: true for operator-enforced static rules from server config.
+  bool operator_enforced = 14;
+  string created_by = 15;
+  google.protobuf.Timestamp created_at = 16;
+  google.protobuf.Timestamp updated_at = 17;
+}
+
+// Request message for GatewayService.ListGatewayPolicies.
+message ListGatewayPoliciesRequest {}
+
+// Response message for GatewayService.ListGatewayPolicies.
+message ListGatewayPoliciesResponse {
+  // Enterprise rules ordered by priority ASC, policy_id ASC.
+  repeated GatewayPolicy policies = 1;
+  // Read-only operator-enforced static guardrails evaluated first.
+  repeated GatewayPolicy operator_policies = 2;
+  GatewayEffect default_effect = 3;
+}
+
+// Request message for GatewayService.UpsertGatewayPolicy.
+message UpsertGatewayPolicyRequest {
+  string policy_id = 1;
+  int32 priority = 2;
+  bool enabled = 3;
+  GatewayEffect effect = 4;
+  string description = 5;
+  repeated string roles = 6;
+  repeated string key_ids = 7;
+  repeated string models = 8;
+  repeated string mcp_tools = 9;
+  repeated string paths = 10;
+  bool require_approval = 11;
+  string capture_dataset = 12;
+  bool capture_bodies = 13;
+}
+
+// Response message for GatewayService.UpsertGatewayPolicy.
+message UpsertGatewayPolicyResponse {
+  GatewayPolicy policy = 1;
+}
+
+// Request message for GatewayService.DeleteGatewayPolicy.
+message DeleteGatewayPolicyRequest {
+  string policy_id = 1;
+}
+
+// Response message for GatewayService.DeleteGatewayPolicy.
+message DeleteGatewayPolicyResponse {
+  bool deleted = 1;
+}
+
+// Accumulated usage for one budget's active UTC window.
+message GatewayBudgetUsage {
+  google.protobuf.Timestamp window_start = 1;
+  int64 input_tokens = 2;
+  int64 output_tokens = 3;
+  int64 cached_tokens = 4;
+  int64 total_tokens = 5;
+  // Spend in micro-USD (1 USD = 1,000,000 micros).
+  int64 usd_micros = 6;
+  int64 request_count = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+// One token and/or USD spend cap enforced fail-closed by ext_authz.
+message GatewayBudget {
+  string budget_id = 1;
+  GatewayBudgetScope scope_kind = 2;
+  // Empty for ENTERPRISE scope; API key id for API_KEY scope.
+  string scope_id = 3;
+  GatewayBudgetPeriod period = 4;
+  // Maximum total tokens in the UTC window (0 means no token cap).
+  int64 max_tokens = 5;
+  // Maximum spend in micro-USD in the UTC window (0 means no USD cap).
+  int64 max_usd_micros = 6;
+  bool enabled = 7;
+  GatewayBudgetUsage current_usage = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+// Request message for GatewayService.ListGatewayBudgets.
+message ListGatewayBudgetsRequest {}
+
+// Response message for GatewayService.ListGatewayBudgets.
+message ListGatewayBudgetsResponse {
+  repeated GatewayBudget budgets = 1;
+}
+
+// Request message for GatewayService.UpsertGatewayBudget.
+message UpsertGatewayBudgetRequest {
+  string budget_id = 1;
+  GatewayBudgetScope scope_kind = 2;
+  string scope_id = 3;
+  GatewayBudgetPeriod period = 4;
+  int64 max_tokens = 5;
+  int64 max_usd_micros = 6;
+  bool enabled = 7;
+}
+
+// Response message for GatewayService.UpsertGatewayBudget.
+message UpsertGatewayBudgetResponse {
+  GatewayBudget budget = 1;
+}
+
+// Request message for GatewayService.DeleteGatewayBudget.
+message DeleteGatewayBudgetRequest {
+  string budget_id = 1;
+}
+
+// Response message for GatewayService.DeleteGatewayBudget.
+message DeleteGatewayBudgetResponse {
+  bool deleted = 1;
+}
+
+// One governed LLM or MCP request recorded from OTLP ingestion or ext_authz denial.
+message GatewayEvent {
+  string event_id = 1;
+  google.protobuf.Timestamp occurred_at = 2;
+  string trace_id = 3;
+  string span_id = 4;
+  string actor_id = 5;
+  string auth_type = 6;
+  string key_id = 7;
+  string role = 8;
+  string method = 9;
+  string path = 10;
+  string model = 11;
+  string mcp_method = 12;
+  string mcp_tool = 13;
+  string policy_id = 14;
+  GatewayOutcome outcome = 15;
+  string reason = 16;
+  int32 http_status = 17;
+  int32 latency_ms = 18;
+  int64 input_tokens = 19;
+  int64 output_tokens = 20;
+  int64 cached_tokens = 21;
+  int64 usd_micros = 22;
+  GatewayPricingStatus pricing_status = 23;
+  string capture_dataset = 24;
+}
+
+// Request message for GatewayService.ListGatewayEvents.
+message ListGatewayEventsRequest {
+  int32 page_size = 1;
+  string page_token = 2;
+  GatewayOutcome outcome = 3;
+  string model = 4;
+  string mcp_tool = 5;
+  string key_id = 6;
+  google.protobuf.Timestamp since = 7;
+  google.protobuf.Timestamp until = 8;
+}
+
+// Response message for GatewayService.ListGatewayEvents.
+message ListGatewayEventsResponse {
+  repeated GatewayEvent events = 1;
+  string next_page_token = 2;
+}
+
+// Aggregated usage for one model over the requested window.
+message GatewayModelUsage {
+  string model = 1;
+  int64 request_count = 2;
+  int64 input_tokens = 3;
+  int64 output_tokens = 4;
+  int64 cached_tokens = 5;
+  int64 usd_micros = 6;
+  bool has_unpriced = 7;
+}
+
+// Aggregated usage for one API key over the requested window.
+message GatewayKeyUsage {
+  string key_id = 1;
+  int64 request_count = 2;
+  int64 total_tokens = 3;
+  int64 usd_micros = 4;
+}
+
+// Request message for GatewayService.GetGatewayUsage.
+message GetGatewayUsageRequest {
+  // Inclusive window start (defaults to 24 hours before until when omitted).
+  google.protobuf.Timestamp since = 1;
+  // Exclusive window end (defaults to now when omitted).
+  google.protobuf.Timestamp until = 2;
+}
+
+// Response message for GatewayService.GetGatewayUsage.
+message GetGatewayUsageResponse {
+  google.protobuf.Timestamp since = 1;
+  google.protobuf.Timestamp until = 2;
+  int64 total_requests = 3;
+  int64 allowed_requests = 4;
+  int64 denied_requests = 5;
+  int64 error_requests = 6;
+  int64 input_tokens = 7;
+  int64 output_tokens = 8;
+  int64 cached_tokens = 9;
+  int64 total_tokens = 10;
+  int64 usd_micros = 11;
+  int64 unpriced_requests = 12;
+  repeated GatewayModelUsage by_model = 13;
+  repeated GatewayKeyUsage by_key = 14;
+}
