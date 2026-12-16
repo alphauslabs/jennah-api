@@ -79,6 +79,32 @@ service GatewayService {
   rpc GetGatewayUsage(GetGatewayUsageRequest) returns (GetGatewayUsageResponse) {
     option (google.api.http) = {get: "/v1/gateway/usage"};
   }
+
+  // Creates an enterprise-scoped remote gateway token (`jennah_gw_`) used by
+  // customer-hosted agentgateway instances to authenticate ext_authz and
+  // OTLP/gRPC calls. Returns the raw token once. Authenticated, gated on
+  // `gateway.policies:manage` (management-class; refused unconditionally for
+  // API-key callers).
+  rpc CreateGatewayToken(CreateGatewayTokenRequest) returns (CreateGatewayTokenResponse) {
+    option (google.api.http) = {
+      post: "/v1/gateway/tokens"
+      body: "*"
+    };
+  }
+
+  // Lists metadata for enterprise-scoped remote gateway tokens (never raw
+  // secrets). Authenticated, gated on `gateway.policies:read`.
+  rpc ListGatewayTokens(ListGatewayTokensRequest) returns (ListGatewayTokensResponse) {
+    option (google.api.http) = {get: "/v1/gateway/tokens"};
+  }
+
+  // Revokes one remote gateway token by token_id so future ext_authz and OTLP
+  // calls presenting it are rejected. Authenticated, gated on
+  // `gateway.policies:manage` (management-class; refused unconditionally for
+  // API-key callers).
+  rpc RevokeGatewayToken(RevokeGatewayTokenRequest) returns (RevokeGatewayTokenResponse) {
+    option (google.api.http) = {delete: "/v1/gateway/tokens/{token_id}"};
+  }
 }
 
 // The outcome of a gateway policy rule or fallback default effect.
@@ -138,6 +164,9 @@ message GetGatewayStatusResponse {
   bool body_redaction_active = 7;
   // Read-only deployment guardrails evaluated ahead of enterprise policies.
   repeated GatewayPolicy operator_policies = 8;
+  // Public TLS gRPC endpoint (for example, "https://jennah-gw.alphaus.cloud")
+  // that remote customer-hosted agentgateway instances connect to.
+  string control_plane_endpoint = 9;
 }
 
 // One ordered governance rule evaluated by ext_authz. A rule matches a request
@@ -300,6 +329,9 @@ message GatewayEvent {
   int64 usd_micros = 22;
   GatewayPricingStatus pricing_status = 23;
   string capture_dataset = 24;
+  // Token ID of the remote gateway token that sent this event, or empty for
+  // operator shared-secret or unauthenticated local calls.
+  string gateway_token_id = 25;
 }
 
 // Request message for GatewayService.ListGatewayEvents.
@@ -312,6 +344,8 @@ message ListGatewayEventsRequest {
   string key_id = 6;
   google.protobuf.Timestamp since = 7;
   google.protobuf.Timestamp until = 8;
+  // Optional filter limiting results to events sent by one remote gateway token.
+  string gateway_token_id = 9;
 }
 
 // Response message for GatewayService.ListGatewayEvents.
@@ -363,4 +397,49 @@ message GetGatewayUsageResponse {
   int64 unpriced_requests = 12;
   repeated GatewayModelUsage by_model = 13;
   repeated GatewayKeyUsage by_key = 14;
+}
+
+// Metadata for one enterprise-scoped remote gateway token (`jennah_gw_`).
+// Never carries the raw token secret after creation.
+message GatewayToken {
+  string token_id = 1;
+  string name = 2;
+  string last4 = 3;
+  string created_by = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp last_used_at = 6;
+  google.protobuf.Timestamp revoked_at = 7;
+}
+
+// Request message for GatewayService.CreateGatewayToken.
+message CreateGatewayTokenRequest {
+  string name = 1;
+}
+
+// Response message for GatewayService.CreateGatewayToken.
+message CreateGatewayTokenResponse {
+  GatewayToken token = 1;
+  // Full `jennah_gw_` secret returned once on creation.
+  string raw_token = 2;
+}
+
+// Request message for GatewayService.ListGatewayTokens.
+message ListGatewayTokensRequest {
+  // When true, includes revoked tokens alongside active tokens.
+  bool include_revoked = 1;
+}
+
+// Response message for GatewayService.ListGatewayTokens.
+message ListGatewayTokensResponse {
+  repeated GatewayToken tokens = 1;
+}
+
+// Request message for GatewayService.RevokeGatewayToken.
+message RevokeGatewayTokenRequest {
+  string token_id = 1;
+}
+
+// Response message for GatewayService.RevokeGatewayToken.
+message RevokeGatewayTokenResponse {
+  bool revoked = 1;
 }
