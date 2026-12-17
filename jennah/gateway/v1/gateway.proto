@@ -201,6 +201,15 @@ message GetGatewayStatusResponse {
   string control_plane_endpoint = 9;
 }
 
+// How many of a policy's approvers must approve a held request.
+enum GatewayApprovalQuorum {
+  // On a write, means ANY_ONE. On a read, the policy names no approvers, or uses
+  // a rule added after this client's version.
+  GATEWAY_APPROVAL_QUORUM_UNSPECIFIED = 0;
+  GATEWAY_APPROVAL_QUORUM_ANY_ONE = 1;
+  GATEWAY_APPROVAL_QUORUM_ALL = 2;
+}
+
 // One ordered governance rule evaluated by ext_authz. A rule matches a request
 // when every non-empty matcher list matches at least one '*' wildcard pattern.
 message GatewayPolicy {
@@ -225,6 +234,13 @@ message GatewayPolicy {
   string created_by = 15;
   google.protobuf.Timestamp created_at = 16;
   google.protobuf.Timestamp updated_at = 17;
+  // Who is asked when require_approval holds a request: email addresses of
+  // members, or addresses on the enterprise's approver allowlist.
+  repeated string approvers = 18;
+  GatewayApprovalQuorum approval_quorum = 19;
+  // How long the approvers have to decide, and how long an approval stays usable,
+  // counted from when they are asked.
+  int32 approval_ttl_seconds = 20;
 }
 
 // Request message for GatewayService.ListGatewayPolicies.
@@ -254,6 +270,12 @@ message UpsertGatewayPolicyRequest {
   bool require_approval = 11;
   string capture_dataset = 12;
   bool capture_bodies = 13;
+  // Required when require_approval is set and mcp_tools is not empty. Refused
+  // when require_approval is not set. At most 25 addresses.
+  repeated string approvers = 14;
+  GatewayApprovalQuorum approval_quorum = 15;
+  // 0 means 72 hours. At most 30 days.
+  int32 approval_ttl_seconds = 16;
 }
 
 // Response message for GatewayService.UpsertGatewayPolicy.
