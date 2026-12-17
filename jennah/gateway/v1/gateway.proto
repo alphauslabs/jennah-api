@@ -105,6 +105,38 @@ service GatewayService {
   rpc RevokeGatewayToken(RevokeGatewayTokenRequest) returns (RevokeGatewayTokenResponse) {
     option (google.api.http) = {delete: "/v1/gateway/tokens/{token_id}"};
   }
+
+  // Lists the enterprise's own model prices, and optionally their newest
+  // changes. Server prices are not listed; use ResolveGatewayPrice to see which
+  // price a model gets. Authenticated, gated on `gateway.budgets:read`.
+  rpc ListGatewayPrices(ListGatewayPricesRequest) returns (ListGatewayPricesResponse) {
+    option (google.api.http) = {get: "/v1/gateway/prices"};
+  }
+
+  // Creates or replaces the enterprise's price for one model name or '*'
+  // pattern. It applies to usage recorded afterwards. Authenticated, gated on
+  // `gateway.budgets:manage` (management-class; refused unconditionally for
+  // API-key callers).
+  rpc SetGatewayPrice(SetGatewayPriceRequest) returns (SetGatewayPriceResponse) {
+    option (google.api.http) = {
+      put: "/v1/gateway/prices"
+      body: "*"
+    };
+  }
+
+  // Deletes the enterprise's price for one model name or pattern, so the server
+  // price, if any, applies again. Authenticated, gated on
+  // `gateway.budgets:manage` (management-class; refused unconditionally for
+  // API-key callers).
+  rpc DeleteGatewayPrice(DeleteGatewayPriceRequest) returns (DeleteGatewayPriceResponse) {
+    option (google.api.http) = {delete: "/v1/gateway/prices"};
+  }
+
+  // Returns the price one model gets in the caller's enterprise, and where it
+  // comes from. Authenticated, gated on `gateway.budgets:read`.
+  rpc ResolveGatewayPrice(ResolveGatewayPriceRequest) returns (ResolveGatewayPriceResponse) {
+    option (google.api.http) = {get: "/v1/gateway/prices:resolve"};
+  }
 }
 
 // The outcome of a gateway policy rule or fallback default effect.
@@ -442,4 +474,114 @@ message RevokeGatewayTokenRequest {
 // Response message for GatewayService.RevokeGatewayToken.
 message RevokeGatewayTokenResponse {
   bool revoked = 1;
+}
+
+// Where a model's price comes from, in the order prices are looked up.
+enum GatewayPriceSource {
+  GATEWAY_PRICE_SOURCE_UNSPECIFIED = 0;
+  // Set by the enterprise with SetGatewayPrice.
+  GATEWAY_PRICE_SOURCE_ENTERPRISE = 1;
+  // Set by the server operator in gateway.modelPricing.
+  GATEWAY_PRICE_SOURCE_SERVER = 2;
+  // The list prices built into the server.
+  GATEWAY_PRICE_SOURCE_BUILT_IN = 3;
+}
+
+// Token rates in micro-USD (1 USD = 1,000,000 micros) per 1,000,000 tokens.
+message GatewayPriceRates {
+  // Required when setting a price. Zero means free.
+  optional int64 input_micros_per_million = 1;
+  // Required when setting a price. Zero means free.
+  optional int64 output_micros_per_million = 2;
+  // Rate for input tokens read from a prompt cache. Omitted or zero charges
+  // them at the input rate.
+  int64 cached_input_micros_per_million = 3;
+}
+
+// The rates of one price, with the higher ones some models charge for long
+// prompts.
+message GatewayPriceTerms {
+  GatewayPriceRates rates = 1;
+  // Rates for every token of a request whose input is longer than
+  // long_context_above_tokens. Set both or neither.
+  GatewayPriceRates long_context_rates = 2;
+  int64 long_context_above_tokens = 3;
+}
+
+// One price set by the enterprise.
+message GatewayPrice {
+  // Model name, or a pattern where '*' matches any characters. Lowercase.
+  string pattern = 1;
+  GatewayPriceTerms terms = 2;
+  // User ID of the admin who last changed this price.
+  string updated_by = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+}
+
+// One recorded change of an enterprise price.
+message GatewayPriceChange {
+  string change_id = 1;
+  string pattern = 2;
+  // Empty when the price was created.
+  GatewayPriceTerms before = 3;
+  // Empty when the price was deleted.
+  GatewayPriceTerms after = 4;
+  // User ID of the admin who made the change.
+  string changed_by = 5;
+  google.protobuf.Timestamp changed_at = 6;
+}
+
+// Request message for GatewayService.ListGatewayPrices.
+message ListGatewayPricesRequest {
+  // When true, also returns the enterprise's newest 100 price changes.
+  bool include_history = 1;
+}
+
+// Response message for GatewayService.ListGatewayPrices.
+message ListGatewayPricesResponse {
+  // Prices ordered by pattern.
+  repeated GatewayPrice prices = 1;
+  // Newest first. Empty unless include_history is set.
+  repeated GatewayPriceChange history = 2;
+}
+
+// Request message for GatewayService.SetGatewayPrice.
+message SetGatewayPriceRequest {
+  string pattern = 1;
+  GatewayPriceTerms terms = 2;
+}
+
+// Response message for GatewayService.SetGatewayPrice.
+message SetGatewayPriceResponse {
+  GatewayPrice price = 1;
+}
+
+// Request message for GatewayService.DeleteGatewayPrice.
+message DeleteGatewayPriceRequest {
+  string pattern = 1;
+}
+
+// Response message for GatewayService.DeleteGatewayPrice.
+message DeleteGatewayPriceResponse {
+  bool deleted = 1;
+}
+
+// Request message for GatewayService.ResolveGatewayPrice.
+message ResolveGatewayPriceRequest {
+  // Model name, as agents send it.
+  string model = 1;
+}
+
+// Response message for GatewayService.ResolveGatewayPrice.
+message ResolveGatewayPriceResponse {
+  // False when the model has no price; the fields below are then empty.
+  bool priced = 1;
+  GatewayPriceSource source = 2;
+  // The model name or pattern that matched.
+  string pattern = 3;
+  GatewayPriceTerms terms = 4;
+  // The price the model would get without the enterprise's own prices. Set only
+  // when source is ENTERPRISE and a server price matches.
+  GatewayPriceTerms server_terms = 5;
 }
