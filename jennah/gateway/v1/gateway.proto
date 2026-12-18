@@ -199,6 +199,10 @@ message GetGatewayStatusResponse {
   // Public TLS gRPC endpoint (for example, "https://jennah-gw.alphaus.cloud")
   // that remote customer-hosted agentgateway instances connect to.
   string control_plane_endpoint = 9;
+  // The most active (not revoked) gateway tokens the caller's plan allows, and
+  // how many the enterprise has. max_gateway_tokens is 0 when no limit applies.
+  int32 max_gateway_tokens = 10;
+  int32 active_gateway_tokens = 11;
 }
 
 // How many of a policy's approvers must approve a held request.

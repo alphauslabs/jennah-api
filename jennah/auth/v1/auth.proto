@@ -364,6 +364,13 @@ message Entitlement {
   // trial has lapsed is blocked from other RPCs, so this is chiefly meaningful
   // because WhoAmI remains callable to surface exactly this state.
   bool trial_active = 3;
+
+  // gateway_stops_at is when the agent gateway stops serving the enterprise,
+  // because its plan no longer includes the gateway: 14 days after its trial
+  // ended or a plan change took the gateway away. Unset while the plan includes
+  // the gateway, and on a server without plans. A time in the past means the
+  // gateway has stopped.
+  google.protobuf.Timestamp gateway_stops_at = 4;
 }
 
 // Request message for the AuthService.WhoAmI rpc.
