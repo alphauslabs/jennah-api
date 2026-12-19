@@ -18,6 +18,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v6
+      with:
+        fetch-depth: 0
 
     - uses: actions/setup-go@v6
       with:
@@ -30,6 +32,18 @@ jobs:
         tar xvzf buf-Linux-x86_64.tar.gz
         cp buf/bin/* $HOME/.local/bin/
         export PATH="$PATH:$HOME/.local/bin:$(go env GOPATH)/bin"
+        if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+          echo "Checking breaking changes against origin/${GITHUB_BASE_REF}"
+          buf breaking --against ".git#ref=refs/remotes/origin/${GITHUB_BASE_REF}"
+        else
+          prev_tag=$(git tag --list 'v*' --sort=-v:refname | grep -vxF "${GITHUB_REF_NAME}" | head -n 1 || true)
+          if [ -n "$prev_tag" ]; then
+            echo "Checking breaking changes against tag ${prev_tag}"
+            buf breaking --against ".git#tag=${prev_tag}"
+          else
+            echo "No prior v* tag found; skipping buf breaking"
+          fi
+        fi
         go install tool && buf dep update && buf generate
 
     - uses: actions/upload-artifact@v4
