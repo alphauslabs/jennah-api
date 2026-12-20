@@ -280,6 +280,8 @@ enum Provider {
   // Generic OpenID Connect identity provider (for example, Okta, Entra ID,
   // Keycloak, Amazon Cognito, or Auth0) for self-hosted deployments.
   PROVIDER_OIDC = 4;
+  // Microsoft Entra ID (v2.0 OIDC), multi-tenant or single-tenant.
+  PROVIDER_MICROSOFT = 5;
 }
 
 // Client class initiating a login; selects the flow and where flow state lives.
