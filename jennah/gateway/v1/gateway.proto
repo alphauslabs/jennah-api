@@ -435,6 +435,10 @@ message GatewayKeyUsage {
   int64 request_count = 2;
   int64 total_tokens = 3;
   int64 usd_micros = 4;
+  int64 input_tokens = 5;
+  int64 output_tokens = 6;
+  int64 cached_tokens = 7;
+  bool has_unpriced = 8;
 }
 
 // Request message for GatewayService.GetGatewayUsage.
