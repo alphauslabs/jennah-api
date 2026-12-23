@@ -447,6 +447,10 @@ message GetGatewayUsageRequest {
   google.protobuf.Timestamp since = 1;
   // Exclusive window end (defaults to now when omitted).
   google.protobuf.Timestamp until = 2;
+  // When true, returns lifetime totals across all recorded UTC days from
+  // the persistent daily usage rollup table. Mutually exclusive with
+  // `since` and `until` (combining them returns InvalidArgument).
+  bool all_time = 3;
 }
 
 // Response message for GatewayService.GetGatewayUsage.
