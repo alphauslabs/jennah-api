@@ -5,6 +5,7 @@ package jennahapi.auth.v1;
 import "gnostic/openapi/v3/annotations.proto";
 import "google/api/annotations.proto";
 import "google/protobuf/timestamp.proto";
+import "jennah/auth/v1/oauth.proto";
 
 option go_package = "github.com/alphauslabs/jennah-api/auth";
 // Global OpenAPI v3 document info for gnostic's protoc-gen-openapi. In v3, the
@@ -393,6 +394,10 @@ message WhoAmIResponse {
   // user token, and left unset if the key's record can't be read. A key with no
   // expires_at here never expires; a missing api_key means unknown.
   ApiKey api_key = 4;
+  // The OAuth grant the caller authenticated with when presenting an opaque
+  // jennah_oat_ bearer token. Set only for OAuth-delegated callers; unset for
+  // user JWTs and API keys.
+  OAuthGrant oauth_grant = 5;
 }
 
 // Request message for the AuthService.StartLogin rpc.

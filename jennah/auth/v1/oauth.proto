@@ -1,0 +1,256 @@
+syntax = "proto3";
+
+package jennahapi.auth.v1;
+
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/alphauslabs/jennah-api/auth";
+
+// OAuthService implements Jennah's lightweight OAuth 2.1 authorization server for
+// remote MCP connectors. Users authenticate through their existing upstream IdP
+// and grant scoped, revocable, least-privilege access strictly to /mcp.
+service OAuthService {
+  // --- Internal OAuth protocol RPCs (no HTTP annotation; proxy-to-backend only) ---
+
+  // Registers an OAuth client via RFC 7591 Dynamic Client Registration.
+  // Unauthenticated (interceptor allowlist).
+  rpc RegisterOAuthClient(RegisterOAuthClientRequest) returns (RegisterOAuthClientResponse);
+
+  // Validates an OAuth 2.1 authorization request (including DCR or CIMD client
+  // lookup, exact redirect_uri matching, PKCE S256, and RFC 8707 resource
+  // binding) and records a short-lived pending authorization request.
+  // Unauthenticated (interceptor allowlist).
+  rpc StartOAuthAuthorization(StartOAuthAuthorizationRequest) returns (StartOAuthAuthorizationResponse);
+
+  // Exchanges an authorization code or rotates a refresh token for opaque
+  // jennah_oat_ access and jennah_ort_ refresh tokens.
+  // Unauthenticated (the code or refresh token is the credential; allowlist).
+  rpc ExchangeOAuthToken(ExchangeOAuthTokenRequest) returns (ExchangeOAuthTokenResponse);
+
+  // Revokes an OAuth access or refresh token and its grant family (RFC 7009).
+  // Idempotent; succeeds even when the token is unknown or already revoked.
+  // Unauthenticated (interceptor allowlist).
+  rpc RevokeOAuthToken(RevokeOAuthTokenRequest) returns (RevokeOAuthTokenResponse);
+
+  // --- Human-only authenticated RPCs (refuse delegated API-key and OAuth callers) ---
+
+  // Returns non-secret details for a pending OAuth authorization request so the
+  // Web Console consent page can render client identity and requested reach.
+  rpc DescribeOAuthRequest(DescribeOAuthRequestRequest) returns (DescribeOAuthRequestResponse) {
+    option (google.api.http) = {get: "/v1/oauth/requests/{request_id}"};
+  }
+
+  // Approves a pending OAuth authorization request on behalf of the signed-in
+  // human user, creates the scoped grant with pinned write targets, and returns
+  // the redirect URL carrying a single-use authorization code.
+  rpc ApproveOAuthRequest(ApproveOAuthRequestRequest) returns (ApproveOAuthRequestResponse) {
+    option (google.api.http) = {
+      post: "/v1/oauth/requests/{request_id}:approve"
+      body: "*"
+    };
+  }
+
+  // Denies a pending OAuth authorization request and returns the redirect URL
+  // carrying error=access_denied.
+  rpc DenyOAuthRequest(DenyOAuthRequestRequest) returns (DenyOAuthRequestResponse) {
+    option (google.api.http) = {
+      post: "/v1/oauth/requests/{request_id}:deny"
+      body: "*"
+    };
+  }
+
+  // Lists OAuth grants for the caller, or for the active enterprise when
+  // include_enterprise is true and the caller holds admin privileges.
+  rpc ListOAuthGrants(ListOAuthGrantsRequest) returns (ListOAuthGrantsResponse) {
+    option (google.api.http) = {get: "/v1/oauth/grants"};
+  }
+
+  // Revokes an OAuth grant, immediately invalidating all associated access and
+  // refresh tokens.
+  rpc RevokeOAuthGrant(RevokeOAuthGrantRequest) returns (RevokeOAuthGrantResponse) {
+    option (google.api.http) = {post: "/v1/oauth/grants/{grant_id}:revoke"};
+  }
+}
+
+// OAuthGrant describes a consented OAuth 2.1 grant binding an external MCP
+// client to a user's enterprise, permission bounds, selector reach, and pinned
+// write targets.
+message OAuthGrant {
+  string grant_id = 1;
+  string user_id = 2;
+  string enterprise_id = 3;
+  string client_id = 4;
+  string client_name = 5;
+  repeated string scopes = 6;
+  repeated string agent_selectors = 7;
+  repeated string dataset_selectors = 8;
+  repeated string subject_selectors = 9;
+  string memory_scope = 10;
+  repeated string approvers = 11;
+  string quorum = 12;
+  int64 approval_ttl_seconds = 13;
+  string resource = 14;
+  google.protobuf.Timestamp created_at = 15;
+  google.protobuf.Timestamp last_used_at = 16;
+  google.protobuf.Timestamp revoked_at = 17;
+}
+
+// Request message for OAuthService.RegisterOAuthClient.
+message RegisterOAuthClientRequest {
+  string client_name = 1;
+  string client_uri = 2;
+  repeated string redirect_uris = 3;
+  string token_endpoint_auth_method = 4;
+  repeated string grant_types = 5;
+  repeated string response_types = 6;
+  string scope = 7;
+}
+
+// Response message for OAuthService.RegisterOAuthClient.
+message RegisterOAuthClientResponse {
+  string client_id = 1;
+  string client_secret = 2;
+  google.protobuf.Timestamp client_id_issued_at = 3;
+  google.protobuf.Timestamp client_secret_expires_at = 4;
+  string client_name = 5;
+  string client_uri = 6;
+  repeated string redirect_uris = 7;
+  string token_endpoint_auth_method = 8;
+  repeated string grant_types = 9;
+  repeated string response_types = 10;
+  string scope = 11;
+}
+
+// Request message for OAuthService.StartOAuthAuthorization.
+message StartOAuthAuthorizationRequest {
+  string client_id = 1;
+  string redirect_uri = 2;
+  string response_type = 3;
+  string code_challenge = 4;
+  string code_challenge_method = 5;
+  string state = 6;
+  string resource = 7;
+  string scope = 8;
+  string expected_resource = 9;
+}
+
+// Response message for OAuthService.StartOAuthAuthorization.
+//
+// When oauth_error is empty, request_id identifies the persisted pending
+// authorization request and the proxy redirects the browser to the Web Console
+// consent page. When oauth_error is non-empty, redirect_uri has already been
+// verified as an exact registered URI for client_id, so the proxy may redirect
+// back with error, error_description, and state.
+message StartOAuthAuthorizationResponse {
+  string request_id = 1;
+  string oauth_error = 2;
+  string oauth_error_description = 3;
+  string redirect_uri = 4;
+  string state = 5;
+}
+
+// Request message for OAuthService.DescribeOAuthRequest.
+message DescribeOAuthRequestRequest {
+  string request_id = 1;
+}
+
+// Response message for OAuthService.DescribeOAuthRequest.
+message DescribeOAuthRequestResponse {
+  string request_id = 1;
+  string client_id = 2;
+  string client_name = 3;
+  string client_uri = 4;
+  string redirect_uri = 5;
+  string redirect_host = 6;
+  bool is_cimd = 7;
+  string resource = 8;
+  string scope = 9;
+  google.protobuf.Timestamp expires_at = 10;
+}
+
+// Request message for OAuthService.ApproveOAuthRequest.
+message ApproveOAuthRequestRequest {
+  string request_id = 1;
+  string enterprise_id = 2;
+  repeated string scopes = 3;
+  repeated string agent_selectors = 4;
+  repeated string dataset_selectors = 5;
+  repeated string subject_selectors = 6;
+  string memory_scope = 7;
+  repeated string approvers = 8;
+  string quorum = 9;
+  int64 approval_ttl_seconds = 10;
+}
+
+// Response message for OAuthService.ApproveOAuthRequest.
+message ApproveOAuthRequestResponse {
+  string redirect_url = 1;
+  OAuthGrant grant = 2;
+}
+
+// Request message for OAuthService.DenyOAuthRequest.
+message DenyOAuthRequestRequest {
+  string request_id = 1;
+}
+
+// Response message for OAuthService.DenyOAuthRequest.
+message DenyOAuthRequestResponse {
+  string redirect_url = 1;
+}
+
+// Request message for OAuthService.ExchangeOAuthToken.
+message ExchangeOAuthTokenRequest {
+  string grant_type = 1;
+  string code = 2;
+  string code_verifier = 3;
+  string redirect_uri = 4;
+  string refresh_token = 5;
+  string client_id = 6;
+  string client_secret = 7;
+  string resource = 8;
+  string expected_resource = 9;
+}
+
+// Response message for OAuthService.ExchangeOAuthToken.
+message ExchangeOAuthTokenResponse {
+  string access_token = 1;
+  string refresh_token = 2;
+  string token_type = 3;
+  int64 expires_in = 4;
+  string scope = 5;
+}
+
+// Request message for OAuthService.RevokeOAuthToken.
+message RevokeOAuthTokenRequest {
+  string token = 1;
+  string token_type_hint = 2;
+  string client_id = 3;
+  string client_secret = 4;
+}
+
+// Response message for OAuthService.RevokeOAuthToken.
+message RevokeOAuthTokenResponse {}
+
+// Request message for OAuthService.ListOAuthGrants.
+message ListOAuthGrantsRequest {
+  bool include_enterprise = 1;
+  int32 page_size = 2;
+  string page_token = 3;
+}
+
+// Response message for OAuthService.ListOAuthGrants.
+message ListOAuthGrantsResponse {
+  repeated OAuthGrant grants = 1;
+  string next_page_token = 2;
+}
+
+// Request message for OAuthService.RevokeOAuthGrant.
+message RevokeOAuthGrantRequest {
+  string grant_id = 1;
+}
+
+// Response message for OAuthService.RevokeOAuthGrant.
+message RevokeOAuthGrantResponse {
+  google.protobuf.Timestamp revoked_at = 1;
+}
