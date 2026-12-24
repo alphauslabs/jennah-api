@@ -46,7 +46,7 @@ jobs:
         fi
         go install tool && buf dep update && buf generate
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: generated
         path: generated/
@@ -72,7 +72,7 @@ jobs:
     steps:
     - uses: actions/checkout@v6
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: generated
         path: generated/
@@ -81,13 +81,13 @@ jobs:
       with:
         go-version: '1.26'
 
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v6
       with:
         python-version: '3.12'
 
     # The oldest Node the SDK supports (engines.node), so a newer-only API
     # cannot slip in unnoticed.
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v6
       with:
         node-version: '22.12'
 
@@ -97,7 +97,7 @@ jobs:
         VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
       run: release/${{ matrix.lang }}/verify.sh
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: sdk-${{ matrix.lang }}
         path: out/
@@ -111,7 +111,7 @@ jobs:
     steps:
     - uses: actions/checkout@v6
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         pattern: sdk-*
         path: out/
@@ -120,11 +120,11 @@ jobs:
       with:
         go-version: '1.26'
 
-    - uses: actions/setup-python@v5
+    - uses: actions/setup-python@v6
       with:
         python-version: '3.12'
 
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v6
       with:
         node-version: '22.12'
 
@@ -145,12 +145,12 @@ jobs:
     steps:
     - uses: actions/checkout@v6
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         name: generated
         path: generated/
 
-    - uses: actions/download-artifact@v4
+    - uses: actions/download-artifact@v8
       with:
         pattern: sdk-*
         path: out/
@@ -167,7 +167,7 @@ jobs:
         skip-existing: true
 
     # Trusted publishing needs npm 11.5.1 or later, which Node 22 does not ship.
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v6
       with:
         node-version: '24'
         registry-url: 'https://registry.npmjs.org'
