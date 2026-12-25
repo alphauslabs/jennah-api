@@ -2,7 +2,7 @@
 
 ## jennah-api
 
-Protocol Buffer definitions and language-independent conformance suites for [Jennah](https://getjennah.alphaus.cloud/), the governance control plane and shared memory and context platform for AI agents.
+Protocol Buffer definitions and language-independent conformance suites for [Jennah](https://getjennah.alphaus.cloud/), the governance control plane, shared memory, and context platform for AI agents.
 
 See the [documentation](https://getjennah.alphaus.cloud/docs/) and [API reference](https://getjennah.alphaus.cloud/api/) for platform guides and generated schemas.
 
