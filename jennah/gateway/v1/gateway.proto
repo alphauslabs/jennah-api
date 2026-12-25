@@ -80,6 +80,13 @@ service GatewayService {
     option (google.api.http) = {get: "/v1/gateway/usage"};
   }
 
+  // Returns contiguous UTC daily or monthly gateway usage buckets from the
+  // persistent daily usage rollup table, with optional time bounds, model,
+  // and API key filters. Authenticated, gated on `gateway.events:read`.
+  rpc GetGatewayUsageSeries(GetGatewayUsageSeriesRequest) returns (GetGatewayUsageSeriesResponse) {
+    option (google.api.http) = {get: "/v1/gateway/usage/series"};
+  }
+
   // Creates an enterprise-scoped remote gateway token (`jennah_gw_`) used by
   // customer-hosted agentgateway instances to authenticate ext_authz and
   // OTLP/gRPC calls. Returns the raw token once. Authenticated, gated on
@@ -469,6 +476,50 @@ message GetGatewayUsageResponse {
   int64 unpriced_requests = 12;
   repeated GatewayModelUsage by_model = 13;
   repeated GatewayKeyUsage by_key = 14;
+}
+
+// Bucket granularity for GatewayService.GetGatewayUsageSeries.
+enum GatewayUsageGranularity {
+  GATEWAY_USAGE_GRANULARITY_UNSPECIFIED = 0;
+  GATEWAY_USAGE_GRANULARITY_DAILY = 1;
+  GATEWAY_USAGE_GRANULARITY_MONTHLY = 2;
+}
+
+// Aggregated gateway usage counters for one UTC day or UTC month bucket.
+message GatewayUsageBucket {
+  google.protobuf.Timestamp bucket_start = 1;
+  int64 total_requests = 2;
+  int64 allowed_requests = 3;
+  int64 denied_requests = 4;
+  int64 error_requests = 5;
+  int64 unpriced_requests = 6;
+  int64 input_tokens = 7;
+  int64 output_tokens = 8;
+  int64 cached_tokens = 9;
+  int64 total_tokens = 10;
+  int64 usd_micros = 11;
+}
+
+// Request message for GatewayService.GetGatewayUsageSeries.
+message GetGatewayUsageSeriesRequest {
+  // Bucket granularity (defaults to DAILY when unspecified).
+  GatewayUsageGranularity granularity = 1;
+  // Inclusive window start (truncated to UTC day or month start).
+  google.protobuf.Timestamp since = 2;
+  // Exclusive window end (truncated to UTC day or month start).
+  google.protobuf.Timestamp until = 3;
+  // Optional exact model filter.
+  string model = 4;
+  // Optional exact API key ID filter.
+  string key_id = 5;
+}
+
+// Response message for GatewayService.GetGatewayUsageSeries.
+message GetGatewayUsageSeriesResponse {
+  GatewayUsageGranularity granularity = 1;
+  google.protobuf.Timestamp since = 2;
+  google.protobuf.Timestamp until = 3;
+  repeated GatewayUsageBucket buckets = 4;
 }
 
 // Metadata for one enterprise-scoped remote gateway token (`jennah_gw_`).
