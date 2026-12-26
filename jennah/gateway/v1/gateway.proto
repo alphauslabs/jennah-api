@@ -321,6 +321,7 @@ message GatewayBudgetUsage {
   int64 usd_micros = 6;
   int64 request_count = 7;
   google.protobuf.Timestamp updated_at = 8;
+  int64 cache_write_tokens = 9;
 }
 
 // One token and/or USD spend cap enforced fail-closed by ext_authz.
@@ -403,6 +404,7 @@ message GatewayEvent {
   // Token ID of the remote gateway token that sent this event, or empty for
   // operator shared-secret or unauthenticated local calls.
   string gateway_token_id = 25;
+  int64 cache_write_tokens = 26;
 }
 
 // Request message for GatewayService.ListGatewayEvents.
@@ -434,6 +436,7 @@ message GatewayModelUsage {
   int64 cached_tokens = 5;
   int64 usd_micros = 6;
   bool has_unpriced = 7;
+  int64 cache_write_tokens = 8;
 }
 
 // Aggregated usage for one API key over the requested window.
@@ -446,6 +449,7 @@ message GatewayKeyUsage {
   int64 output_tokens = 6;
   int64 cached_tokens = 7;
   bool has_unpriced = 8;
+  int64 cache_write_tokens = 9;
 }
 
 // Aggregated usage for one remote gateway token (or empty for local /
@@ -469,6 +473,7 @@ message GatewayTokenUsage {
   repeated string mcp_tools = 13;
   // Distinct non-empty caller API key IDs observed through this gateway in the window.
   repeated string key_ids = 14;
+  int64 cache_write_tokens = 15;
 }
 
 // Request message for GatewayService.GetGatewayUsage.
@@ -500,6 +505,7 @@ message GetGatewayUsageResponse {
   repeated GatewayModelUsage by_model = 13;
   repeated GatewayKeyUsage by_key = 14;
   repeated GatewayTokenUsage by_gateway = 15;
+  int64 cache_write_tokens = 16;
 }
 
 // Bucket granularity for GatewayService.GetGatewayUsageSeries.
@@ -522,6 +528,7 @@ message GatewayUsageBucket {
   int64 cached_tokens = 9;
   int64 total_tokens = 10;
   int64 usd_micros = 11;
+  int64 cache_write_tokens = 12;
 }
 
 // Request message for GatewayService.GetGatewayUsageSeries.
@@ -611,6 +618,10 @@ message GatewayPriceRates {
   // Rate for input tokens read from a prompt cache. Omitted or zero charges
   // them at the input rate.
   int64 cached_input_micros_per_million = 3;
+  // Rate for input tokens written to a prompt cache (standard 5-minute TTL
+  // when spans do not report TTL-specific counts). Omitted or zero charges
+  // them at the input rate.
+  int64 cache_write_input_micros_per_million = 4;
 }
 
 // The rates of one price, with the higher ones some models charge for long
