@@ -448,6 +448,29 @@ message GatewayKeyUsage {
   bool has_unpriced = 8;
 }
 
+// Aggregated usage for one remote gateway token (or empty for local /
+// shared-secret calls) over a bounded time window.
+message GatewayTokenUsage {
+  // Remote gateway token ID, or empty string for local / shared-secret calls.
+  string gateway_token_id = 1;
+  int64 request_count = 2;
+  int64 allowed_requests = 3;
+  int64 denied_requests = 4;
+  int64 error_requests = 5;
+  int64 input_tokens = 6;
+  int64 output_tokens = 7;
+  int64 cached_tokens = 8;
+  int64 total_tokens = 9;
+  int64 usd_micros = 10;
+  bool has_unpriced = 11;
+  // Distinct non-empty model names observed through this gateway in the window.
+  repeated string models = 12;
+  // Distinct non-empty MCP tool names observed through this gateway in the window.
+  repeated string mcp_tools = 13;
+  // Distinct non-empty caller API key IDs observed through this gateway in the window.
+  repeated string key_ids = 14;
+}
+
 // Request message for GatewayService.GetGatewayUsage.
 message GetGatewayUsageRequest {
   // Inclusive window start (defaults to 24 hours before until when omitted).
@@ -476,6 +499,7 @@ message GetGatewayUsageResponse {
   int64 unpriced_requests = 12;
   repeated GatewayModelUsage by_model = 13;
   repeated GatewayKeyUsage by_key = 14;
+  repeated GatewayTokenUsage by_gateway = 15;
 }
 
 // Bucket granularity for GatewayService.GetGatewayUsageSeries.
