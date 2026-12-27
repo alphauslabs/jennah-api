@@ -189,7 +189,10 @@ enum GatewayPricingStatus {
 }
 
 // Request message for GatewayService.GetGatewayStatus.
-message GetGatewayStatusRequest {}
+message GetGatewayStatusRequest {
+  // When true, bypasses per-node read caches and performs a strong database read.
+  bool bypass_cache = 1;
+}
 
 // Response message for GatewayService.GetGatewayStatus.
 message GetGatewayStatusResponse {
@@ -216,6 +219,10 @@ message GetGatewayStatusResponse {
   int64 monthly_gateway_events_limit = 12;
   int64 monthly_gateway_events_used = 13;
   bool audit_storage_paused = 14;
+  // True when cached status data (such as active token count) was served from an in-process read cache.
+  bool from_cache = 15;
+  // Timestamp when the status snapshot was read from storage.
+  google.protobuf.Timestamp cached_at = 16;
 }
 
 // How many of a policy's approvers must approve a held request.
@@ -419,12 +426,18 @@ message ListGatewayEventsRequest {
   google.protobuf.Timestamp until = 8;
   // Optional filter limiting results to events sent by one remote gateway token.
   string gateway_token_id = 9;
+  // When true, bypasses per-node read caches and performs a strong database read.
+  bool bypass_cache = 10;
 }
 
 // Response message for GatewayService.ListGatewayEvents.
 message ListGatewayEventsResponse {
   repeated GatewayEvent events = 1;
   string next_page_token = 2;
+  // True when this page was served from an in-process read cache.
+  bool from_cache = 3;
+  // Timestamp when this page snapshot was read from storage.
+  google.protobuf.Timestamp cached_at = 4;
 }
 
 // Aggregated usage for one model over the requested window.
@@ -486,6 +499,8 @@ message GetGatewayUsageRequest {
   // the persistent daily usage rollup table. Mutually exclusive with
   // `since` and `until` (combining them returns InvalidArgument).
   bool all_time = 3;
+  // When true, bypasses per-node read caches and performs a strong database read.
+  bool bypass_cache = 4;
 }
 
 // Response message for GatewayService.GetGatewayUsage.
@@ -506,6 +521,10 @@ message GetGatewayUsageResponse {
   repeated GatewayKeyUsage by_key = 14;
   repeated GatewayTokenUsage by_gateway = 15;
   int64 cache_write_tokens = 16;
+  // True when this usage summary was served from an in-process read cache.
+  bool from_cache = 17;
+  // Timestamp when this usage snapshot was read from storage.
+  google.protobuf.Timestamp cached_at = 18;
 }
 
 // Bucket granularity for GatewayService.GetGatewayUsageSeries.
@@ -543,6 +562,8 @@ message GetGatewayUsageSeriesRequest {
   string model = 4;
   // Optional exact API key ID filter.
   string key_id = 5;
+  // When true, bypasses per-node read caches and performs a strong database read.
+  bool bypass_cache = 6;
 }
 
 // Response message for GatewayService.GetGatewayUsageSeries.
@@ -551,6 +572,10 @@ message GetGatewayUsageSeriesResponse {
   google.protobuf.Timestamp since = 2;
   google.protobuf.Timestamp until = 3;
   repeated GatewayUsageBucket buckets = 4;
+  // True when this usage series was served from an in-process read cache.
+  bool from_cache = 5;
+  // Timestamp when this usage series snapshot was read from storage.
+  google.protobuf.Timestamp cached_at = 6;
 }
 
 // Metadata for one enterprise-scoped remote gateway token (`jennah_gw_`).
