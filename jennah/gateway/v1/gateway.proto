@@ -563,6 +563,10 @@ message GatewayToken {
   google.protobuf.Timestamp created_at = 5;
   google.protobuf.Timestamp last_used_at = 6;
   google.protobuf.Timestamp revoked_at = 7;
+  // Last agentgateway version observed on OTLP trace batches authenticated
+  // with this token (from the OpenTelemetry `service.version` resource
+  // attribute). Empty when no version has been observed yet.
+  string last_seen_version = 8;
 }
 
 // Request message for GatewayService.CreateGatewayToken.
