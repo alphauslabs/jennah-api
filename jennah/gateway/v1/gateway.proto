@@ -223,6 +223,9 @@ message GetGatewayStatusResponse {
   bool from_cache = 15;
   // Timestamp when the status snapshot was read from storage.
   google.protobuf.Timestamp cached_at = 16;
+  // Public OTLP/HTTP base URL (for example, "https://jennah.alphaus.cloud")
+  // that OTLP exporters send /v1/traces, /v1/logs, and /v1/metrics requests to.
+  string otlp_http_endpoint = 17;
 }
 
 // How many of a policy's approvers must approve a held request.
