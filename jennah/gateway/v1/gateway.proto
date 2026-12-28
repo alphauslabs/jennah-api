@@ -226,6 +226,10 @@ message GetGatewayStatusResponse {
   // Public OTLP/HTTP base URL (for example, "https://jennah.alphaus.cloud")
   // that OTLP exporters send /v1/traces, /v1/logs, and /v1/metrics requests to.
   string otlp_http_endpoint = 17;
+  // The most active (not revoked) OTLP telemetry sink tokens the caller's plan
+  // allows, and how many the enterprise has. max_otlp_tokens is 0 when no limit applies.
+  int32 max_otlp_tokens = 18;
+  int32 active_otlp_tokens = 19;
 }
 
 // How many of a policy's approvers must approve a held request.
@@ -584,6 +588,15 @@ message GetGatewayUsageSeriesResponse {
   google.protobuf.Timestamp cached_at = 6;
 }
 
+// Distinguishes inline agentgateway tokens from ingest-only OTLP telemetry sink tokens.
+enum GatewayTokenKind {
+  GATEWAY_TOKEN_KIND_UNSPECIFIED = 0;
+  // Inline agentgateway instance authorized for both ext_authz and OTLP ingestion.
+  GATEWAY_TOKEN_KIND_GATEWAY = 1;
+  // Passive observe-only OTLP telemetry sink (rejected on ext_authz).
+  GATEWAY_TOKEN_KIND_OTLP = 2;
+}
+
 // Metadata for one enterprise-scoped remote gateway token (`jennah_gw_`).
 // Never carries the raw token secret after creation.
 message GatewayToken {
@@ -598,11 +611,15 @@ message GatewayToken {
   // with this token (from the OpenTelemetry `service.version` resource
   // attribute). Empty when no version has been observed yet.
   string last_seen_version = 8;
+  // Whether this token represents an inline agentgateway or an ingest-only OTLP sink.
+  GatewayTokenKind kind = 9;
 }
 
 // Request message for GatewayService.CreateGatewayToken.
 message CreateGatewayTokenRequest {
   string name = 1;
+  // Optional token kind. GATEWAY_TOKEN_KIND_UNSPECIFIED defaults to GATEWAY.
+  GatewayTokenKind kind = 2;
 }
 
 // Response message for GatewayService.CreateGatewayToken.
