@@ -490,6 +490,56 @@ message GatewayActorUsage {
   int64 cache_write_tokens = 10;
 }
 
+// One contributing caller source (an API key or a non-key actor) rolled into
+// a GatewayUserUsage row.
+message GatewayUserUsageSource {
+  // "api_key" or "actor".
+  string kind = 1;
+  // Set when kind == "api_key".
+  string key_id = 2;
+  // Human-readable API key label when available.
+  string key_label = 3;
+  // True when the API key has been revoked.
+  bool key_revoked = 4;
+  // Set when kind == "actor".
+  string actor_id = 5;
+  // Authentication type for non-key actor events (e.g. "otlp_claude_code",
+  // "otlp", "jwt", "oauth").
+  string auth_type = 6;
+  int64 request_count = 7;
+  int64 input_tokens = 8;
+  int64 output_tokens = 9;
+  int64 cached_tokens = 10;
+  int64 cache_write_tokens = 11;
+  int64 total_tokens = 12;
+  int64 usd_micros = 13;
+  bool has_unpriced = 14;
+}
+
+// Server-computed per-user usage roll-up combining API keys and non-key
+// actor identities attributed to the same enterprise member or caller.
+message GatewayUserUsage {
+  // Canonical key, e.g. "user:<userId>", "actor:<lower(actorId)>", or "key:<keyId>".
+  string user_key = 1;
+  // Enterprise member user_id (or creator user_id for former_member).
+  string user_id = 2;
+  // Member email when resolved; otherwise actor_id, key label, or short id.
+  string display_name = 3;
+  // Attribution category: "member", "former_member", "external_actor", or
+  // "unattributed_key".
+  string kind = 4;
+  int64 request_count = 5;
+  int64 input_tokens = 6;
+  int64 output_tokens = 7;
+  int64 cached_tokens = 8;
+  int64 cache_write_tokens = 9;
+  int64 total_tokens = 10;
+  int64 usd_micros = 11;
+  int64 unpriced_requests = 12;
+  bool has_unpriced = 13;
+  repeated GatewayUserUsageSource sources = 14;
+}
+
 // Distinct non-API-key actor reference observed through a gateway token.
 message GatewayTokenActorRef {
   string actor_id = 1;
@@ -535,6 +585,11 @@ message GetGatewayUsageRequest {
   bool all_time = 3;
   // When true, bypasses per-node read caches and performs a strong database read.
   bool bypass_cache = 4;
+  // Optional UTC calendar month ("YYYY-MM"). When set, aggregates the full
+  // UTC month from the persistent daily usage rollup tables. Mutually
+  // exclusive with `all_time`, `since`, and `until` (combining them returns
+  // InvalidArgument).
+  string month = 5;
 }
 
 // Response message for GatewayService.GetGatewayUsage.
@@ -561,6 +616,12 @@ message GetGatewayUsageResponse {
   google.protobuf.Timestamp cached_at = 18;
   // Disjoint usage breakdown for events with empty key_id and non-empty actor_id.
   repeated GatewayActorUsage by_actor = 19;
+  // Server-computed per-user usage roll-ups combining API keys and non-key
+  // actors attributed to the same enterprise member or caller.
+  repeated GatewayUserUsage by_user = 20;
+  // Earliest recorded UTC rollup month ("YYYY-MM") across GatewayUsageDaily
+  // and GatewayActorUsageDaily, or empty when no rollup rows exist.
+  string earliest_month = 21;
 }
 
 // Bucket granularity for GatewayService.GetGatewayUsageSeries.
@@ -600,6 +661,15 @@ message GetGatewayUsageSeriesRequest {
   string key_id = 5;
   // When true, bypasses per-node read caches and performs a strong database read.
   bool bypass_cache = 6;
+  // Optional single non-key actor_id filter (case-insensitive across auth_type).
+  string actor_id = 7;
+  // Optional multi-key filter (capped at 100 entries).
+  repeated string key_ids = 8;
+  // Optional multi-actor filter (case-insensitive, capped at 100 entries).
+  repeated string actor_ids = 9;
+  // Optional enterprise user_id filter; mutually exclusive with key_id,
+  // actor_id, key_ids, and actor_ids.
+  string user_id = 10;
 }
 
 // Response message for GatewayService.GetGatewayUsageSeries.
