@@ -431,6 +431,9 @@ message ListGatewayEventsRequest {
   string gateway_token_id = 9;
   // When true, bypasses per-node read caches and performs a strong database read.
   bool bypass_cache = 10;
+  // Optional filter limiting results to events recorded for one caller actor_id
+  // (for example, passive OTLP user email or JWT subject).
+  string actor_id = 11;
 }
 
 // Response message for GatewayService.ListGatewayEvents.
