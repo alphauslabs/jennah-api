@@ -475,6 +475,27 @@ message GatewayKeyUsage {
   int64 cache_write_tokens = 9;
 }
 
+// Aggregated usage for one non-API-key actor (empty key_id and non-empty
+// actor_id) over a time window.
+message GatewayActorUsage {
+  string actor_id = 1;
+  string auth_type = 2;
+  int64 request_count = 3;
+  int64 total_tokens = 4;
+  int64 usd_micros = 5;
+  int64 input_tokens = 6;
+  int64 output_tokens = 7;
+  int64 cached_tokens = 8;
+  bool has_unpriced = 9;
+  int64 cache_write_tokens = 10;
+}
+
+// Distinct non-API-key actor reference observed through a gateway token.
+message GatewayTokenActorRef {
+  string actor_id = 1;
+  string auth_type = 2;
+}
+
 // Aggregated usage for one remote gateway token (or empty for local /
 // shared-secret calls) over a bounded time window.
 message GatewayTokenUsage {
@@ -497,6 +518,9 @@ message GatewayTokenUsage {
   // Distinct non-empty caller API key IDs observed through this gateway in the window.
   repeated string key_ids = 14;
   int64 cache_write_tokens = 15;
+  // Distinct (actor_id, auth_type) pairs for events with empty key_id and
+  // non-empty actor_id observed through this gateway in the window.
+  repeated GatewayTokenActorRef actors = 16;
 }
 
 // Request message for GatewayService.GetGatewayUsage.
@@ -535,6 +559,8 @@ message GetGatewayUsageResponse {
   bool from_cache = 17;
   // Timestamp when this usage snapshot was read from storage.
   google.protobuf.Timestamp cached_at = 18;
+  // Disjoint usage breakdown for events with empty key_id and non-empty actor_id.
+  repeated GatewayActorUsage by_actor = 19;
 }
 
 // Bucket granularity for GatewayService.GetGatewayUsageSeries.
