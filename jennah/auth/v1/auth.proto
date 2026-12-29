@@ -269,6 +269,57 @@ service AuthService {
   rpc DeleteRole(DeleteRoleRequest) returns (DeleteRoleResponse) {
     option (google.api.http) = {delete: "/v1/roles/{role_id}"};
   }
+
+  // --- Verified email domains & explicit domain team join (external/gateway
+  //     RPCs; authenticated, human-only) ---
+
+  // Registers an email domain for the caller's active enterprise, creating a
+  // pending record with a per-enterprise DNS TXT verification token. Requires
+  // iam.members:manage (never an API key) and the paid-only DomainJoin
+  // entitlement. Multiple enterprises may register and verify the same domain.
+  rpc AddEnterpriseDomain(AddEnterpriseDomainRequest) returns (AddEnterpriseDomainResponse) {
+    option (google.api.http) = {
+      post: "/auth/v1/enterprise/domains"
+      body: "*"
+    };
+  }
+
+  // Queries DNS TXT records for _jennah-verify.<domain> and marks the domain
+  // verified when a record exactly equals jennah-site-verification=<token>.
+  // Requires iam.members:manage (never an API key) and DomainJoin.
+  rpc VerifyEnterpriseDomain(VerifyEnterpriseDomainRequest) returns (VerifyEnterpriseDomainResponse) {
+    option (google.api.http) = {post: "/auth/v1/enterprise/domains/{domain_id}:verify"};
+  }
+
+  // Lists pending and verified email domains for the caller's active
+  // enterprise. Requires iam.members:manage (never an API key). Intentionally
+  // ungated by DomainJoin so downgraded enterprises can inspect domains.
+  rpc ListEnterpriseDomains(ListEnterpriseDomainsRequest) returns (ListEnterpriseDomainsResponse) {
+    option (google.api.http) = {get: "/auth/v1/enterprise/domains"};
+  }
+
+  // Removes a domain from the caller's active enterprise without removing
+  // existing members. Requires iam.members:manage (never an API key).
+  // Intentionally ungated by DomainJoin so downgraded enterprises can clean up.
+  rpc RemoveEnterpriseDomain(RemoveEnterpriseDomainRequest) returns (RemoveEnterpriseDomainResponse) {
+    option (google.api.http) = {delete: "/auth/v1/enterprise/domains/{domain_id}"};
+  }
+
+  // Lists live, paid-tier enterprises whose verified email domain matches the
+  // caller's provider-asserted VerifiedDomain and where the caller has no
+  // Memberships row (neither live nor tombstoned). Human users only.
+  rpc ListJoinableEnterprises(ListJoinableEnterprisesRequest) returns (ListJoinableEnterprisesResponse) {
+    option (google.api.http) = {get: "/auth/v1/joinable-enterprises"};
+  }
+
+  // Explicitly joins an eligible enterprise matching the caller's
+  // provider-asserted VerifiedDomain as the built-in member role. Re-validates
+  // domain verification, live target DomainJoin tier, absence of any live or
+  // tombstoned membership, and seat ceiling in a single transaction. Human
+  // users only.
+  rpc JoinEnterpriseByDomain(JoinEnterpriseByDomainRequest) returns (JoinEnterpriseByDomainResponse) {
+    option (google.api.http) = {post: "/auth/v1/joinable-enterprises/{enterprise_id}:join"};
+  }
 }
 
 // Identity provider jennah supports for social login.
@@ -1092,3 +1143,77 @@ message DeleteRoleRequest {
 
 // Response message for the AuthService.DeleteRole rpc.
 message DeleteRoleResponse {}
+
+// A DNS-verified (or pending) email domain registered by an enterprise.
+message EnterpriseDomain {
+  string domain_id = 1;
+  string enterprise_id = 2;
+  string domain = 3; // normalized lowercased domain name
+  string status = 4; // "pending" or "verified"
+  string txt_host = 5; // "_jennah-verify.<domain>"
+  string txt_value = 6; // "jennah-site-verification=<token>" while pending; empty once verified
+  google.protobuf.Timestamp verified_at = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+// An enterprise eligible for explicit domain self-join by the caller.
+message JoinableEnterprise {
+  string enterprise_id = 1;
+  string name = 2;
+  string domain = 3;
+}
+
+// Request message for the AuthService.AddEnterpriseDomain rpc.
+message AddEnterpriseDomainRequest {
+  string domain = 1;
+}
+
+// Response message for the AuthService.AddEnterpriseDomain rpc.
+message AddEnterpriseDomainResponse {
+  EnterpriseDomain domain = 1;
+}
+
+// Request message for the AuthService.VerifyEnterpriseDomain rpc.
+message VerifyEnterpriseDomainRequest {
+  string domain_id = 1;
+}
+
+// Response message for the AuthService.VerifyEnterpriseDomain rpc.
+message VerifyEnterpriseDomainResponse {
+  EnterpriseDomain domain = 1;
+}
+
+// Request message for the AuthService.ListEnterpriseDomains rpc.
+message ListEnterpriseDomainsRequest {}
+
+// Response message for the AuthService.ListEnterpriseDomains rpc.
+message ListEnterpriseDomainsResponse {
+  repeated EnterpriseDomain domains = 1;
+}
+
+// Request message for the AuthService.RemoveEnterpriseDomain rpc.
+message RemoveEnterpriseDomainRequest {
+  string domain_id = 1;
+}
+
+// Response message for the AuthService.RemoveEnterpriseDomain rpc.
+message RemoveEnterpriseDomainResponse {}
+
+// Request message for the AuthService.ListJoinableEnterprises rpc.
+message ListJoinableEnterprisesRequest {}
+
+// Response message for the AuthService.ListJoinableEnterprises rpc.
+message ListJoinableEnterprisesResponse {
+  repeated JoinableEnterprise enterprises = 1;
+}
+
+// Request message for the AuthService.JoinEnterpriseByDomain rpc.
+message JoinEnterpriseByDomainRequest {
+  string enterprise_id = 1;
+}
+
+// Response message for the AuthService.JoinEnterpriseByDomain rpc.
+message JoinEnterpriseByDomainResponse {
+  string enterprise_id = 1;
+  Role role = 2;
+}
